@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sunset Drift Staff</title>
+<style>body{font:14px system-ui;background:#1a1030;color:#fff;max-width:760px;margin:auto;padding:12px}input,select,button{font:inherit;padding:6px;margin:2px}.i{background:#ffffff14;padding:6px 8px;margin:4px 0;border-radius:6px}canvas{width:100%;background:#0006;display:none}</style>
+<h2>Sunset Drift Staff</h2>
+<div id="login"><input id="u" placeholder="username" autocomplete="username"><input id="p" type="password" placeholder="password" autocomplete="current-password"><button id="go">Log in</button></div>
+<p id="msg"></p><canvas id="map" width="600" height="400"></canvas><div id="dash"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const s=io(),$=id=>document.getElementById(id),say=t=>$('msg').textContent=t;
+let role='',spec=null;
+const call=(e,d,f)=>s.emit(e,d,r=>{if(!r.ok)return say(r.error);f?f(r):(say('Done'),load())});
+function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.appendChild(e);return e}
+const btn=(row,t,f)=>el('button',t,row).onclick=f;
+function ban(id){const h=prompt('Ban for how many hours? 0 = permanent','24');if(h===null||h.trim()===''||!(+h>=0))return;const reason=prompt('Reason');if(reason)call('staff:ban',{id,hours:+h,reason})}
+function load(){if(role)call('staff:data',{},d=>{const box=$('dash');box.textContent='';role=d.role;
+ const sec=(title,list,draw)=>{el('h3',title+' ('+list.length+')',box);list.forEach(x=>{const row=el('div','',box);row.className='i';draw(x,row)})};
+ btn(box,'Refresh',load);btn(box,'Ban by Player ID',()=>{const id=prompt('Player ID');if(id)ban(id.trim().toUpperCase())});
+ sec('Open reports',d.reports,(r,row)=>{el('span',r.byName+' reported '+r.targetName+' ['+r.target+']: '+r.reason+' '+r.note+' ',row);btn(row,'Ban',()=>ban(r.target));btn(row,'Resolve',()=>call('staff:resolve',{rid:r.rid}))});
+ sec('Online players',d.players,(p,row)=>{el('span',p.name+' '+p.id+' ',row);btn(row,'Ban',()=>ban(p.id))});
+ sec('Rooms',d.rooms,(r,row)=>{el('span',r.name+' '+r.code+' · '+r.players+' · '+r.privacy+' ',row);if(role!=='moderator')btn(row,'Spectate',()=>call('staff:spectate',{code:r.code},x=>{spec={code:r.code,room:x.room,pos:{}};$('map').style.display='block';draw()}))});
+ sec('Bans',d.bans,(b,row)=>{el('span',b.name+' '+b.id+' · '+b.reason+' · '+(b.until?new Date(b.until).toLocaleString():'permanent')+' · by '+b.by+' ',row);btn(row,'Unban',()=>call('staff:unban',{id:b.id}))});
+ if(role!=='moderator')sec('Moderation log',d.logs,(l,row)=>el('span',new Date(l.t).toLocaleString()+' · '+l.actor+' ('+l.role+') '+l.action+' '+l.target+' '+l.detail,row));
+ if(role==='owner'){sec('Staff',d.staff,(m,row)=>{el('span',m.user+' · '+m.role+' ',row);btn(row,'Remove',()=>call('staff:set',{user:m.user,role:'none'}))});
+  const nu=el('input','',box);nu.placeholder='new staff username';const np=el('input','',box);np.type='password';np.placeholder='password (12+)';
+  const nr=el('select','',box);['moderator','admin'].forEach(v=>el('option',v,nr));btn(box,'Save staff',()=>call('staff:set',{user:nu.value,password:np.value,role:nr.value}))}
+})}
+function draw(){if(!spec)return;const c=$('map').getContext('2d'),all=Object.values(spec.pos);c.clearRect(0,0,600,400);
+ const xs=all.map(p=>p[1]),zs=all.map(p=>p[2]),x0=Math.min(...xs),z0=Math.min(...zs),k=Math.min(2,520/(Math.max(...xs)-x0||1),340/(Math.max(...zs)-z0||1));
+ c.fillStyle='#fff';c.font='13px system-ui';c.fillText('Watching '+spec.room.name+' (top-down)',8,16);
+ spec.room.players.forEach(p=>{const q=spec.pos[p.id];if(!q)return;const x=40+(q[1]-x0)*k,y=30+(q[2]-z0)*k;c.fillStyle=p.col;c.beginPath();c.arc(x,y,7,0,7);c.fill();c.fillStyle='#fff';c.fillText(p.name+' '+q[8],x+10,y+4)})}
+s.on('staff:room',r=>{if(spec&&r.code===spec.code){spec.room=r;draw()}});
+s.on('snap',d=>{if(spec){d.s.forEach(e=>spec.pos[e[0]]=e);draw()}});
+$('go').onclick=()=>call('staff:login',{user:$('u').value,password:$('p').value},r=>{role=r.role;$('p').value='';$('login').hidden=true;say('Signed in as '+r.user+' ('+r.role+')');load()});
+s.on('disconnect',()=>{role='';spec=null;$('login').hidden=false;$('dash').textContent='';$('map').style.display='none';say('Disconnected. Log in again.');s.connect()});
+</script>
